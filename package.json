@@ -16,9 +16,11 @@
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",
     "astro": "^7.4.7",
-    "katex": "^0.19.1",
+    "katex": "^0.16.47",
     "mermaid": "^12.3.0",
     "rehype-katex": "^7.0.1",
+    "remark-cjk-friendly": "^2.3.4",
+    "remark-cjk-friendly-gfm-strikethrough": "^2.3.3",
     "remark-math": "^6.0.0"
   },
   "devDependencies": {

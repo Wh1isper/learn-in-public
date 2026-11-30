@@ -6,7 +6,36 @@ import Base from '../layouts/Base.astro';
   <main id="main" class="not-found">
     <p class="eyebrow">404</p>
     <h1>页面不存在</h1>
-    <p class="not-found-note">你访问的路径可能已经整理或移动，可以从主题目录重新进入。</p>
-    <a class="button" href="/">回到主题目录</a>
+    <p class="not-found-note">
+      你访问的路径可能已经整理或移动，可以从主题目录重新进入。
+    </p>
+    <a class="button" href="/">
+      回到主题目录
+    </a>
   </main>
 </Base>
+
+<script>
+  // 若访问路径仅因大小写或缺少尾斜杠导致 404，自动探测规范小写路径并跳转
+  const { pathname, search, hash } = window.location;
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    decoded = pathname;
+  }
+  const normalized = decoded
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/^\/+|\/+$/g, '');
+  const candidate = normalized ? `/${encodeURI(normalized)}/` : '/';
+  if (candidate !== pathname && candidate !== '/404/') {
+    fetch(candidate, { method: 'HEAD', redirect: 'follow' })
+      .then((res) => {
+        if (res.ok) {
+          window.location.replace(`${candidate}${search}${hash}`);
+        }
+      })
+      .catch(() => {});
+  }
+</script>

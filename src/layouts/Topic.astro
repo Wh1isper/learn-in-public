@@ -1,5 +1,6 @@
 ---
 import Base from './Base.astro';
+import { normalizePath } from '../lib/topics.mjs';
 
 interface TopicPage {
   href: string;
@@ -19,8 +20,9 @@ interface Props {
 }
 
 const { title, description, topic, headings = [] } = Astro.props;
+const currentPath = normalizePath(Astro.url.pathname);
 const currentIndex = topic.pages.findIndex(
-  (page) => page.href === Astro.url.pathname,
+  (page) => normalizePath(page.href) === currentPath,
 );
 const prevPage = currentIndex > 0 ? topic.pages[currentIndex - 1] : undefined;
 const nextPage =
@@ -28,9 +30,11 @@ const nextPage =
     ? topic.pages[currentIndex + 1]
     : undefined;
 const tocHeadings = headings.filter(
-  (heading) => heading.depth === 2 || heading.depth === 3,
+  (heading) =>
+    (heading.depth === 2 || heading.depth === 3) &&
+    heading.slug !== 'footnote-label',
 );
-const isTopicIndex = Astro.url.pathname === topic.href;
+const isTopicIndex = currentPath === normalizePath(topic.href);
 ---
 
 <Base title={title} description={description}>
@@ -45,21 +49,19 @@ const isTopicIndex = Astro.url.pathname === topic.href;
           {topic.title}
         </a>
         <nav class="topic-nav">
-          {
-            topic.pages.map((page, index) => (
-              <a
-                href={page.href}
-                aria-current={
-                  Astro.url.pathname === page.href ? 'page' : undefined
-                }
-              >
-                <span class="nav-num">
-                  {index === 0 ? '概览' : String(index).padStart(2, '0')}
-                </span>
-                <span class="nav-label">{page.data.title}</span>
-              </a>
-            ))
-          }
+          {topic.pages.map((page, index) => (
+            <a
+              href={page.href}
+              aria-current={
+                normalizePath(page.href) === currentPath ? 'page' : undefined
+              }
+            >
+              <span class="nav-num">
+                {index === 0 ? '概览' : String(index).padStart(2, '0')}
+              </span>
+              <span class="nav-label">{page.data.title}</span>
+            </a>
+          ))}
         </nav>
       </div>
     </aside>
@@ -75,57 +77,70 @@ const isTopicIndex = Astro.url.pathname === topic.href;
         <p class="lede">{description}</p>
       </header>
 
+      {tocHeadings.length > 0 && (
+        <details class="mobile-outline" aria-label="本页目录">
+          <summary>本页线索（{tocHeadings.length} 节）</summary>
+          <nav class="outline-nav">
+            {tocHeadings.map((heading) => (
+              <a
+                href={`#${heading.slug}`}
+                class={heading.depth === 3 ? 'outline-sub' : undefined}
+              >
+                {heading.text}
+              </a>
+            ))}
+          </nav>
+        </details>
+      )}
+
       <article class="prose">
         <slot />
       </article>
 
-      {
-        (prevPage || nextPage) && (
-          <nav class="page-pager" aria-label="主题内翻页">
-            {prevPage ? (
-              <a class="pager-link pager-prev" href={prevPage.href}>
-                <span class="pager-hint">← 上一篇</span>
-                <span class="pager-title">{prevPage.data.title}</span>
-              </a>
-            ) : (
-              <span />
-            )}
-            {nextPage && (
-              <a class="pager-link pager-next" href={nextPage.href}>
-                <span class="pager-hint">下一篇 →</span>
-                <span class="pager-title">{nextPage.data.title}</span>
-              </a>
-            )}
-          </nav>
-        )
-      }
+      {(prevPage || nextPage) && (
+        <nav class="page-pager" aria-label="主题内翻页">
+          {prevPage ? (
+            <a class="pager-link pager-prev" href={prevPage.href}>
+              <span class="pager-hint">← 上一篇</span>
+              <span class="pager-title">{prevPage.data.title}</span>
+            </a>
+          ) : (
+            <span />
+          )}
+          {nextPage && (
+            <a class="pager-link pager-next" href={nextPage.href}>
+              <span class="pager-hint">下一篇 →</span>
+              <span class="pager-title">{nextPage.data.title}</span>
+            </a>
+          )}
+        </nav>
+      )}
     </main>
 
-    {
-      tocHeadings.length > 0 && (
-        <aside class="page-outline" aria-label="本页目录">
-          <div class="outline-inner">
-            <p class="eyebrow">本页线索</p>
-            <nav class="outline-nav">
-              {tocHeadings.map((heading) => (
-                <a
-                  href={`#${heading.slug}`}
-                  class={heading.depth === 3 ? 'outline-sub' : undefined}
-                >
-                  {heading.text}
-                </a>
-              ))}
-            </nav>
-          </div>
-        </aside>
-      )
-    }
+    {tocHeadings.length > 0 && (
+      <aside class="page-outline" aria-label="本页目录">
+        <div class="outline-inner">
+          <p class="eyebrow">本页线索</p>
+          <nav class="outline-nav">
+            {tocHeadings.map((heading) => (
+              <a
+                href={`#${heading.slug}`}
+                class={heading.depth === 3 ? 'outline-sub' : undefined}
+              >
+                {heading.text}
+              </a>
+            ))}
+          </nav>
+        </div>
+      </aside>
+    )}
   </div>
 </Base>
 
 <script>
+  // 1. 按需渲染 Mermaid 思维导图（保留可展开文字源稿）
   const blocks = document.querySelectorAll<HTMLElement>(
-    'pre code.language-mermaid',
+    'pre code.language-mermaid, pre[data-language="mermaid"] code',
   );
   if (blocks.length) {
     const { default: mermaid } = await import('mermaid');
@@ -187,15 +202,80 @@ const isTopicIndex = Astro.url.pathname === topic.href;
     }
   }
 
-  const tocLinks = [...document.querySelectorAll<HTMLAnchorElement>('.outline-nav a')];
+  // 2. 锚点大小写与中文 URL 编码容错跳转
+  function resolveHeadingByHash(rawHash: string): HTMLElement | null {
+    const raw = rawHash.replace(/^#/, '');
+    if (!raw) return null;
+    let decoded = raw;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      decoded = raw;
+    }
+    const direct = document.getElementById(decoded);
+    if (direct) return direct;
+
+    const target = decoded.normalize('NFC').toLowerCase();
+    for (const el of document.querySelectorAll<HTMLElement>('.prose [id]')) {
+      if (el.id.normalize('NFC').toLowerCase() === target) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function scrollHashIfNeeded() {
+    if (!location.hash) return;
+    const raw = location.hash.slice(1);
+    let decoded = raw;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      decoded = raw;
+    }
+    if (document.getElementById(decoded)) return;
+    const fallback = resolveHeadingByHash(location.hash);
+    if (fallback) {
+      fallback.scrollIntoView();
+    }
+  }
+
+  scrollHashIfNeeded();
+  window.addEventListener('hashchange', scrollHashIfNeeded);
+
+  // 3. 点击标题锚点时自动复制人类可读的中文链接
+  for (const anchor of document.querySelectorAll<HTMLAnchorElement>(
+    '.prose .heading-anchor',
+  )) {
+    anchor.addEventListener('click', () => {
+      const hash = anchor.getAttribute('href');
+      if (!hash || !navigator.clipboard?.writeText) return;
+      const readableUrl = `${location.origin}${decodeURI(location.pathname)}${hash}`;
+      navigator.clipboard
+        .writeText(readableUrl)
+        .then(() => {
+          anchor.setAttribute('data-copied', 'true');
+          window.setTimeout(() => anchor.removeAttribute('data-copied'), 1500);
+        })
+        .catch(() => {});
+    });
+  }
+
+  // 4. 右侧目录滚动高亮
+  const tocLinks = [
+    ...document.querySelectorAll<HTMLAnchorElement>(
+      '.page-outline .outline-nav a',
+    ),
+  ];
   if (tocLinks.length && 'IntersectionObserver' in window) {
     const targets = tocLinks
       .map((link) => {
-        const id = decodeURIComponent(link.getAttribute('href')?.slice(1) ?? '');
-        const el = document.getElementById(id);
+        const el = resolveHeadingByHash(link.getAttribute('href') ?? '');
         return el ? { link, el } : null;
       })
-      .filter((item): item is { link: HTMLAnchorElement; el: HTMLElement } => Boolean(item));
+      .filter((item): item is { link: HTMLAnchorElement; el: HTMLElement } =>
+        Boolean(item),
+      );
 
     if (targets.length) {
       const setActive = (activeLink: HTMLAnchorElement) => {
@@ -208,7 +288,9 @@ const isTopicIndex = Astro.url.pathname === topic.href;
         (entries) => {
           const visible = entries
             .filter((entry) => entry.isIntersecting)
-            .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+            .sort(
+              (a, b) => a.boundingClientRect.top - b.boundingClientRect.top,
+            );
           if (visible.length) {
             const match = targets.find((item) => item.el === visible[0].target);
             if (match) setActive(match.link);

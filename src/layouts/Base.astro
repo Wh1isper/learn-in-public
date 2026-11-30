@@ -1,6 +1,7 @@
 ---
 import 'katex/dist/katex.min.css';
 import '../styles/global.css';
+import { normalizePath } from '../lib/topics.mjs';
 
 interface Props {
   title: string;
@@ -8,7 +9,9 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
-const isHome = Astro.url.pathname === '/';
+const currentPath = normalizePath(Astro.url.pathname);
+const isHome = currentPath === '/';
+const isNotFound = currentPath === '/404/';
 ---
 
 <!doctype html>
@@ -19,15 +22,18 @@ const isHome = Astro.url.pathname === '/';
     <meta name="description" content={description} />
     <meta name="theme-color" content="#fbf9f4" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    {
-      Astro.url.pathname !== '/404/' && (
-        <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
-      )
-    }
+    {!isNotFound && (
+      <link
+        rel="canonical"
+        href={new URL(encodeURI(currentPath), Astro.site)}
+      />
+    )}
     <title>{isHome ? '公开学习 · 主题目录' : `${title} · 公开学习`}</title>
   </head>
   <body>
-    <a class="skip-link" href="#main">跳到正文</a>
+    <a class="skip-link" href="#main">
+      跳到正文
+    </a>
 
     <header class="site-header">
       <div class="header-inner">
@@ -63,11 +69,13 @@ const isHome = Astro.url.pathname === '/';
         </a>
 
         <nav class="header-nav" aria-label="网站导航">
-          <a href="/" aria-current={isHome ? 'page' : undefined}>主题目录</a>
+          <a href="/" aria-current={isHome ? 'page' : undefined}>
+            主题目录
+          </a>
           <a
             href="https://github.com/Wh1isper/learn-in-public"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
           >
             原始笔记
           </a>
@@ -83,7 +91,7 @@ const isHome = Astro.url.pathname === '/';
         <a
           href="https://github.com/Wh1isper/learn-in-public"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
         >
           在 GitHub 查看 Markdown 源稿
         </a>

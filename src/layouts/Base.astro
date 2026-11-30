@@ -1,10 +1,14 @@
 ---
+import 'katex/dist/katex.min.css';
 import '../styles/global.css';
+
 interface Props {
   title: string;
   description: string;
 }
+
 const { title, description } = Astro.props;
+const isHome = Astro.url.pathname === '/';
 ---
 
 <!doctype html>
@@ -13,44 +17,77 @@ const { title, description } = Astro.props;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#fbfbfd" />
+    <meta name="theme-color" content="#fbf9f4" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    {Astro.url.pathname !== '/404/' && (
-      <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
-    )}
-    <title>{title} · 公开学习</title>
+    {
+      Astro.url.pathname !== '/404/' && (
+        <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+      )
+    }
+    <title>{isHome ? '公开学习 · 主题目录' : `${title} · 公开学习`}</title>
   </head>
   <body>
-    <a class="skip-link" href="#main">
-      跳到正文
-    </a>
+    <a class="skip-link" href="#main">跳到正文</a>
+
     <header class="site-header">
-      <a class="wordmark" href="/" aria-label="公开学习，返回主题目录">
-        <svg
-          class="brand-mark"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M3 5.5C6 4.5 9 5.5 12 8C15 5.5 18 4.5 21 5.5V19C18 18 15 19 12 21C9 19 6 18 3 19V5.5Z"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linejoin="round"
-          />
-          <path d="M12 8V21M7 2V10" stroke="currentColor" stroke-width="1.5" />
-        </svg>
-        公开学习
-      </a>
-      <nav class="header-nav" aria-label="网站导航">
-        <a href="/">主题目录</a>
-        <a href="https://github.com/Wh1isper/learn-in-public">原始笔记</a>
-      </nav>
+      <div class="header-inner">
+        <a class="wordmark" href="/" aria-label="公开学习，返回主题目录">
+          <svg
+            class="brand-mark"
+            viewBox="0 0 32 32"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx="16"
+              cy="16"
+              r="11.5"
+              stroke="currentColor"
+              stroke-width="1.6"
+            />
+            <path
+              d="M16 4.5V27.5M4.5 16H27.5"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-opacity="0.35"
+            />
+            <path
+              d="M9.5 22.5C13 20 14.8 14.8 16 8.5C17.4 14.5 19.6 19 22.8 21.5"
+              stroke="#a84a28"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+            <circle cx="16" cy="16" r="2.2" fill="currentColor" />
+          </svg>
+          <span class="wordmark-text">公开学习</span>
+        </a>
+
+        <nav class="header-nav" aria-label="网站导航">
+          <a href="/" aria-current={isHome ? 'page' : undefined}>主题目录</a>
+          <a
+            href="https://github.com/Wh1isper/learn-in-public"
+            target="_blank"
+            rel="noreferrer"
+          >
+            原始笔记
+          </a>
+        </nav>
+      </div>
     </header>
+
     <slot />
+
     <footer class="site-footer">
-      <span>公开学习</span>
-      <a href="https://github.com/Wh1isper/learn-in-public">查看原始笔记</a>
+      <div class="footer-inner">
+        <span class="footer-title">公开学习 · Learn in Public</span>
+        <a
+          href="https://github.com/Wh1isper/learn-in-public"
+          target="_blank"
+          rel="noreferrer"
+        >
+          在 GitHub 查看 Markdown 源稿
+        </a>
+      </div>
     </footer>
   </body>
 </html>

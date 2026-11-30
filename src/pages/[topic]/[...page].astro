@@ -17,23 +17,26 @@ export async function getStaticPaths() {
     };
   });
 }
+
 interface Props {
   entry: CollectionEntry<'pages'>;
   topic: {
     id: string;
     title: string;
     href: string;
-    pages: { href: string; data: { title: string } }[];
+    pages: { href: string; data: { title: string; order: number } }[];
   };
 }
+
 const { entry, topic } = Astro.props;
 const { Content, headings } = await render(entry);
 const demos = import.meta.glob<{
   default: import('astro/runtime/server/index.js').AstroComponentFactory;
 }>('../../../topics/*/demos/*.astro');
 const demoPath = `../../../topics/${topic.id}/demos/${entry.data.demo}.astro`;
-if (entry.data.demo && !demos[demoPath])
+if (entry.data.demo && !demos[demoPath]) {
   throw new Error(`演示不存在：${demoPath}`);
+}
 const Demo = entry.data.demo ? (await demos[demoPath]()).default : undefined;
 ---
 
@@ -44,9 +47,11 @@ const Demo = entry.data.demo ? (await demos[demoPath]()).default : undefined;
   headings={headings}
 >
   <Content />
-  {Demo && (
-    <section class="demo-panel" aria-label="交互演示">
-      <Demo />
-    </section>
-  )}
+  {
+    Demo && (
+      <section class="demo-panel" aria-label="交互演示">
+        <Demo />
+      </section>
+    )
+  }
 </Topic>

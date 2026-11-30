@@ -2,32 +2,48 @@
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import { organizeTopics } from '../lib/topics.mjs';
+
 const topics = organizeTopics(await getCollection('pages'));
 ---
 
-<Base title="主题目录" description="公开学习的主题与笔记。">
+<Base title="主题目录" description="公开学习的主题目录与手稿记录。">
   <main id="main" class="home">
-    <header class="hero">
-      <h1>主题目录</h1>
-      <span class="topic-count">{topics.length} 个主题</span>
-    </header>
-    {topics.length ? (
-      <div class="topic-grid">
-        {topics.map((topic) => (
-          <a class="topic-card" href={topic.href}>
-            <h2>{topic.title}</h2>
-            <p class="card-description">{topic.description}</p>
-            <div class="card-footer">
-              <span>{topic.pages.length} 篇记录</span>
-              <span>
-                查看主题 <span aria-hidden="true">↗</span>
-              </span>
-            </div>
-          </a>
-        ))}
+    <header class="home-hero">
+      <div class="hero-copy">
+        <p class="eyebrow">学习手稿与导图</p>
+        <h1>主题目录</h1>
       </div>
-    ) : (
-      <p class="empty-state">暂无主题。</p>
-    )}
+      <p class="topic-count" aria-label={`共 ${topics.length} 个主题`}>
+        <span class="count-num">{String(topics.length).padStart(2, '0')}</span>
+        <span class="count-label">个主题</span>
+      </p>
+    </header>
+
+    {
+      topics.length ? (
+        <section class="topic-grid" aria-label="全部主题">
+          {topics.map((topic, index) => (
+            <a class="topic-card" href={topic.href}>
+              <div class="card-top">
+                <span class="card-index">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <span class="card-slug">/{topic.id}/</span>
+              </div>
+              <h2>{topic.title}</h2>
+              <p class="card-description">{topic.description}</p>
+              <div class="card-footer">
+                <span class="card-meta">{topic.pages.length} 篇手稿</span>
+                <span class="card-enter">
+                  进入主题 <span aria-hidden="true">→</span>
+                </span>
+              </div>
+            </a>
+          ))}
+        </section>
+      ) : (
+        <p class="empty-state">暂无主题。</p>
+      )
+    }
   </main>
 </Base>

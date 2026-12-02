@@ -1,0 +1,699 @@
+---
+// 多维谱系雷达图（调音台）交互演示——仅作概念结构可视化，不构成临床量表
+---
+
+<div class="spectrum-demo" data-spectrum-demo>
+  <div class="spectrum-header">
+    <div>
+      <p class="eyebrow">交互演示 · 概念模型</p>
+      <h2>多维谱系雷达图（调音台）</h2>
+      <p class="spectrum-sub">
+        切换下方预设或手动拖动六个维度的推杆，对比“平滑轮廓”与“锯齿状能力曲线”的形态差异。
+      </p>
+    </div>
+    <label class="ref-toggle">
+      <input type="checkbox" data-ref-toggle checked />
+      <span>叠加神经典型参照线</span>
+    </label>
+  </div>
+
+  <div class="preset-bar" role="group" aria-label="选择示意画像预设">
+    <button
+      type="button"
+      class="preset-btn"
+      data-preset="comp"
+      aria-pressed="true"
+    >
+      高代偿型（旧称阿斯伯格）
+    </button>
+    <button
+      type="button"
+      class="preset-btn"
+      data-preset="bap"
+      aria-pressed="false"
+    >
+      广泛表型（BAP）
+    </button>
+    <button
+      type="button"
+      class="preset-btn"
+      data-preset="sens"
+      aria-pressed="false"
+    >
+      感官/执行困难显著型
+    </button>
+    <button
+      type="button"
+      class="preset-btn"
+      data-preset="classic"
+      aria-pressed="false"
+    >
+      传统高支持需求示意
+    </button>
+    <button
+      type="button"
+      class="preset-btn"
+      data-preset="nt"
+      aria-pressed="false"
+    >
+      神经典型参照
+    </button>
+  </div>
+
+  <div class="spectrum-body">
+    <div class="radar-card">
+      <svg
+        class="radar-svg"
+        viewBox="0 0 460 390"
+        role="img"
+        aria-labelledby="radar-title radar-desc"
+        data-radar-svg
+      >
+        <title id="radar-title">孤独症谱系六维雷达图示意</title>
+        <desc id="radar-desc">
+          六个维度分别是社交直觉、语言与抽象逻辑、执行功能、感官耐受度、变化适应力与细节专注度。
+        </desc>
+
+        <!-- 同心六边形网格 -->
+        <g class="radar-grid" data-radar-grid></g>
+        <!-- 辐射轴线与刻度 -->
+        <g class="radar-axes" data-radar-axes></g>
+        <!-- 神经典型参照多边形 -->
+        <polygon class="radar-ref-poly" data-ref-poly points="" />
+        <!-- 当前画像多边形 -->
+        <polygon class="radar-active-poly" data-active-poly points="" />
+        <!-- 当前画像顶点 -->
+        <g class="radar-dots" data-radar-dots></g>
+        <!-- 轴标签 -->
+        <g class="radar-labels" data-radar-labels></g>
+      </svg>
+
+      <div class="radar-legend" aria-hidden="true">
+        <span class="legend-item">
+          <i class="legend-swatch legend-active"></i>
+          <span data-active-name>高代偿型（旧称阿斯伯格）</span>
+        </span>
+        <span class="legend-item" data-ref-legend>
+          <i class="legend-swatch legend-ref"></i>
+          <span>神经典型参照</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="mixer-card">
+      <div class="mixer-head">
+        <span>六维推杆</span>
+        <span class="gap-badge" data-gap-badge>最高/最低落差：65</span>
+      </div>
+      <div class="slider-list" data-slider-list></div>
+      <div class="insight-box" aria-live="polite" data-insight-box></div>
+    </div>
+  </div>
+
+  <p class="spectrum-note">
+    说明：上图将六项常见讨论维度抽象为 0–100 的示意刻度，用以说明“谱系不是一维轻重直线”与“高落差隐性耗能”，不对应任何医学量表分数，也不构成诊断依据。
+  </p>
+</div>
+
+<script>
+  const AXES = [
+    { key: 'social', label: '社交直觉', hint: '自动读取表情与潜台词' },
+    { key: 'logic', label: '语言与抽象逻辑', hint: '口语表达、概念与推理' },
+    { key: 'exec', label: '执行功能', hint: '任务启动、计划与切换' },
+    { key: 'sensory', label: '感官耐受度', hint: '噪音、强光与触觉耐受' },
+    { key: 'flex', label: '变化适应力', hint: '面对计划临时打乱的弹性' },
+    { key: 'detail', label: '细节专注度', hint: '对窄领域与模式的深度投入' },
+  ];
+
+  const PRESETS: Record<
+    string,
+    { name: string; values: number[]; summary: string }
+  > = {
+    comp: {
+      name: '高代偿型（旧称阿斯伯格）',
+      values: [32, 92, 58, 35, 30, 95],
+      summary:
+        '典型的“锯齿状能力曲线”：语言逻辑与细节专注拉满，容易在短时交流中靠智力代偿掩盖社交直觉、感官耐受与变化适应力的明显低谷，外人看不出异常，但日常隐性耗电极高。',
+    },
+    bap: {
+      name: '广泛表型（BAP）',
+      values: [60, 80, 72, 65, 62, 78],
+      summary:
+        '带有偏直率、爱钻细节、偏爱秩序等类似倾向，但各维度并未形成极端低谷，整体轮廓仍接近参照线，通常落在人类神经变异的正常波动区间内。',
+    },
+    sens: {
+      name: '感官/执行困难显著型',
+      values: [28, 76, 30, 18, 22, 85],
+      summary:
+        '即便智力与语言表达正常偏上，但感官耐受度、变化适应力与执行功能同时处于低位——在嘈杂多变的现代环境里极易触发感官过载与生活停摆，很难用单一的“轻度”概括。',
+    },
+    classic: {
+      name: '传统高支持需求示意',
+      values: [18, 26, 22, 20, 16, 70],
+      summary:
+        '社交、语言、执行与感官耐受度普遍需要高强度外部支持，这接近 20 世纪中期医学界对“经典孤独症”的传统印象，但仍常保留局部模式识别或细节专注特点。',
+    },
+    nt: {
+      name: '神经典型参照',
+      values: [75, 70, 75, 75, 75, 55],
+      summary:
+        '各维度分布相对平滑、落差较小。在围绕多数人设计的学校与职场环境里，日常运转消耗的能量相对可控。',
+    },
+  };
+
+  const CX = 230;
+  const CY = 195;
+  const R = 122;
+  const LABEL_R = 148;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function polarToXY(index: number, radius: number): [number, number] {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / AXES.length;
+    return [CX + radius * Math.cos(angle), CY + radius * Math.sin(angle)];
+  }
+
+  function valuesToPoints(values: number[]): string {
+    return values
+      .map((val, i) => {
+        const [x, y] = polarToXY(i, (val / 100) * R);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }
+
+  function svgEl(tag: string, attrs: Record<string, string>) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  }
+
+  for (const root of document.querySelectorAll<HTMLElement>(
+    '[data-spectrum-demo]',
+  )) {
+    const gridGroup = root.querySelector('[data-radar-grid]')!;
+    const axesGroup = root.querySelector('[data-radar-axes]')!;
+    const labelsGroup = root.querySelector('[data-radar-labels]')!;
+    const dotsGroup = root.querySelector('[data-radar-dots]')!;
+    const refPoly = root.querySelector('[data-ref-poly]')!;
+    const activePoly = root.querySelector('[data-active-poly]')!;
+    const refToggle = root.querySelector<HTMLInputElement>('[data-ref-toggle]')!;
+    const refLegend = root.querySelector<HTMLElement>('[data-ref-legend]')!;
+    const activeNameEl = root.querySelector<HTMLElement>('[data-active-name]')!;
+    const gapBadge = root.querySelector<HTMLElement>('[data-gap-badge]')!;
+    const sliderList = root.querySelector<HTMLElement>('[data-slider-list]')!;
+    const insightBox = root.querySelector<HTMLElement>('[data-insight-box]')!;
+    const presetBtns = [
+      ...root.querySelectorAll<HTMLButtonElement>('[data-preset]'),
+    ];
+
+    // 1. 绘制五层同心六边形网格
+    for (const level of [20, 40, 60, 80, 100]) {
+      const pts = AXES.map((_, i) => {
+        const [x, y] = polarToXY(i, (level / 100) * R);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      gridGroup.append(
+        svgEl('polygon', {
+          points: pts,
+          class: level === 100 ? 'grid-ring grid-ring-outer' : 'grid-ring',
+        }),
+      );
+      const tick = svgEl('text', {
+        x: String(CX + 5),
+        y: String(CY - (level / 100) * R + 4),
+        class: 'grid-tick',
+      });
+      tick.textContent = String(level);
+      gridGroup.append(tick);
+    }
+
+    // 2. 绘制六条辐射轴线与中文标签
+    AXES.forEach((axis, i) => {
+      const [ax, ay] = polarToXY(i, R);
+      axesGroup.append(
+        svgEl('line', {
+          x1: String(CX),
+          y1: String(CY),
+          x2: ax.toFixed(1),
+          y2: ay.toFixed(1),
+          class: 'axis-line',
+        }),
+      );
+
+      const [lx, ly] = polarToXY(i, LABEL_R);
+      let anchor = 'middle';
+      let dx = 0;
+      let dy = 4;
+      if (i === 0) dy = -4;
+      if (i === 3) dy = 14;
+      if (i === 1 || i === 2) {
+        anchor = 'start';
+        dx = 4;
+      }
+      if (i === 4 || i === 5) {
+        anchor = 'end';
+        dx = -4;
+      }
+
+      const text = svgEl('text', {
+        x: (lx + dx).toFixed(1),
+        y: (ly + dy).toFixed(1),
+        'text-anchor': anchor,
+        class: 'axis-label',
+      });
+      text.textContent = axis.label;
+      labelsGroup.append(text);
+    });
+
+    // 3. 设置神经典型参照线
+    refPoly.setAttribute('points', valuesToPoints(PRESETS.nt.values));
+
+    // 4. 构建六个滑块与顶点圆点
+    let currentValues = [...PRESETS.comp.values];
+    let activePresetKey: string | null = 'comp';
+
+    const sliderInputs: HTMLInputElement[] = [];
+    const valueLabels: HTMLElement[] = [];
+    const dotNodes: Element[] = [];
+
+    AXES.forEach((axis, i) => {
+      const dot = svgEl('circle', {
+        r: '4.5',
+        class: 'radar-dot',
+      });
+      dotsGroup.append(dot);
+      dotNodes.push(dot);
+
+      const row = document.createElement('div');
+      row.className = 'slider-row';
+
+      const meta = document.createElement('div');
+      meta.className = 'slider-meta';
+
+      const label = document.createElement('label');
+      const inputId = `spectrum-axis-${axis.key}`;
+      label.setAttribute('for', inputId);
+      label.className = 'slider-label';
+      label.textContent = axis.label;
+
+      const hint = document.createElement('span');
+      hint.className = 'slider-hint';
+      hint.textContent = axis.hint;
+
+      const valSpan = document.createElement('span');
+      valSpan.className = 'slider-val';
+      valSpan.textContent = String(currentValues[i]);
+      valueLabels.push(valSpan);
+
+      const left = document.createElement('div');
+      left.className = 'slider-title-wrap';
+      left.append(label, hint);
+      meta.append(left, valSpan);
+
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.id = inputId;
+      input.min = '0';
+      input.max = '100';
+      input.step = '1';
+      input.value = String(currentValues[i]);
+      input.className = 'slider-input';
+      input.addEventListener('input', () => {
+        currentValues[i] = Number(input.value);
+        activePresetKey = null;
+        render();
+      });
+      sliderInputs.push(input);
+
+      row.append(meta, input);
+      sliderList.append(row);
+    });
+
+    function buildCustomSummary(values: number[]): string {
+      const maxVal = Math.max(...values);
+      const minVal = Math.min(...values);
+      const gap = maxVal - minVal;
+      const maxAxis = AXES[values.indexOf(maxVal)].label;
+      const minAxis = AXES[values.indexOf(minVal)].label;
+
+      if (gap >= 45) {
+        return `当前呈显著的锯齿状落差（${maxAxis} ${maxVal} vs ${minAxis} ${minVal}，落差 ${gap}）：优势维度越突出，越容易在表面掩盖低谷维度的真实消耗。`;
+      }
+      if (gap <= 20) {
+        return `当前各维度分布较为平滑（落差 ${gap}），没有形成剧烈的局部悬崖；这类轮廓更容易被单一平均分近似。`;
+      }
+      return `当前存在中等幅度的维度起伏（${maxAxis}偏高，${minAxis}偏低，落差 ${gap}），需要结合童年发展轨迹与日常真实消耗一起观察，而不是单看某一项分数。`;
+    }
+
+    function render() {
+      activePoly.setAttribute('points', valuesToPoints(currentValues));
+      currentValues.forEach((val, i) => {
+        const [x, y] = polarToXY(i, (val / 100) * R);
+        dotNodes[i].setAttribute('cx', x.toFixed(1));
+        dotNodes[i].setAttribute('cy', y.toFixed(1));
+        sliderInputs[i].value = String(val);
+        valueLabels[i].textContent = String(val);
+      });
+
+      const gap = Math.max(...currentValues) - Math.min(...currentValues);
+      gapBadge.textContent = `最高/最低落差：${gap}`;
+
+      presetBtns.forEach((btn) => {
+        btn.setAttribute(
+          'aria-pressed',
+          String(btn.dataset.preset === activePresetKey),
+        );
+      });
+
+      if (activePresetKey && PRESETS[activePresetKey]) {
+        activeNameEl.textContent = PRESETS[activePresetKey].name;
+        insightBox.textContent = PRESETS[activePresetKey].summary;
+      } else {
+        activeNameEl.textContent = '自定义调音台';
+        insightBox.textContent = buildCustomSummary(currentValues);
+      }
+
+      const showRef = refToggle.checked;
+      refPoly.toggleAttribute('hidden', !showRef);
+      refLegend.toggleAttribute('hidden', !showRef);
+    }
+
+    presetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.preset!;
+        if (!PRESETS[key]) return;
+        activePresetKey = key;
+        currentValues = [...PRESETS[key].values];
+        render();
+      });
+    });
+
+    refToggle.addEventListener('change', render);
+    render();
+  }
+</script>
+
+<style>
+  .spectrum-demo {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .spectrum-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+
+  .spectrum-header h2 {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0 0 6px;
+    color: var(--ink);
+  }
+
+  .spectrum-sub {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  .ref-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink-body);
+    padding: 6px 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .ref-toggle input {
+    accent-color: var(--ochre);
+    margin: 0;
+  }
+
+  .preset-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .spectrum-demo .preset-btn {
+    padding: 7px 12px;
+    font-size: 13px;
+    line-height: 1.4;
+    border-radius: var(--radius);
+    border: 1px solid var(--line-strong);
+    background: var(--card);
+    color: var(--ink-body);
+    transition:
+      background 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .spectrum-demo .preset-btn:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+  }
+
+  .spectrum-demo .preset-btn[aria-pressed='true'] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  .spectrum-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .radar-card,
+  .mixer-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px;
+  }
+
+  .radar-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .radar-svg {
+    width: 100%;
+    max-width: 450px;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+
+  .radar-svg :global(.grid-ring) {
+    fill: none;
+    stroke: #e4ddd0;
+    stroke-width: 1;
+  }
+
+  .radar-svg :global(.grid-ring-outer) {
+    stroke: #cfc6b5;
+    stroke-width: 1.2;
+  }
+
+  .radar-svg :global(.grid-tick) {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    fill: #8d8679;
+  }
+
+  .radar-svg :global(.axis-line) {
+    stroke: #e4ddd0;
+    stroke-width: 1;
+  }
+
+  .radar-svg :global(.axis-label) {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    fill: #2c2a25;
+  }
+
+  .radar-svg :global(.radar-ref-poly) {
+    fill: rgba(168, 74, 40, 0.08);
+    stroke: #a84a28;
+    stroke-width: 1.6;
+    stroke-dasharray: 5 4;
+  }
+
+  .radar-svg :global(.radar-active-poly) {
+    fill: rgba(29, 78, 95, 0.22);
+    stroke: #1d4e5f;
+    stroke-width: 2.2;
+    transition: all 0.14s ease-out;
+  }
+
+  .radar-svg :global(.radar-dot) {
+    fill: #ffffff;
+    stroke: #1d4e5f;
+    stroke-width: 2.2;
+  }
+
+  .radar-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px;
+    font-size: 12.5px;
+    color: var(--muted);
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+    width: 100%;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .legend-swatch {
+    display: inline-block;
+    width: 18px;
+    height: 10px;
+    border-radius: 2px;
+  }
+
+  .legend-active {
+    background: rgba(29, 78, 95, 0.24);
+    border: 2px solid #1d4e5f;
+  }
+
+  .legend-ref {
+    background: rgba(168, 74, 40, 0.1);
+    border: 1.5px dashed #a84a28;
+  }
+
+  .mixer-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .mixer-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .gap-badge {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ochre);
+    background: var(--ochre-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .slider-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 22px;
+  }
+
+  .slider-list :global(.slider-row) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .slider-list :global(.slider-meta) {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .slider-list :global(.slider-title-wrap) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .slider-list :global(.slider-label) {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .slider-list :global(.slider-hint) {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .slider-list :global(.slider-val) {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--accent);
+    min-width: 26px;
+    text-align: right;
+  }
+
+  .slider-list :global(.slider-input) {
+    width: 100%;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .insight-box {
+    margin-top: auto;
+    padding: 12px 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius);
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink-body);
+  }
+
+  .spectrum-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  @media (max-width: 820px) {
+    .slider-list {
+      grid-template-columns: 1fr;
+    }
+
+    .radar-card,
+    .mixer-card {
+      padding: 14px;
+    }
+  }
+</style>

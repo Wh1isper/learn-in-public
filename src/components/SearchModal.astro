@@ -1,0 +1,809 @@
+---
+interface Props {
+  currentPath: string;
+  currentTopicId?: string;
+  currentTopicTitle?: string;
+}
+
+const { currentPath, currentTopicId, currentTopicTitle } = Astro.props;
+---
+
+<dialog
+  id="global-search-dialog"
+  class="search-dialog"
+  aria-label="全站搜索与快速切换主题"
+  data-current-path={currentPath}
+  data-current-topic-id={currentTopicId ?? ''}
+  data-current-topic-title={currentTopicTitle ?? ''}
+>
+  <div class="search-panel">
+    <div class="search-input-row">
+      <svg
+        class="search-input-icon"
+        viewBox="0 0 20 20"
+        width="18"
+        height="18"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="9" cy="9" r="6.25" />
+        <path d="M13.8 13.8L17.5 17.5" />
+      </svg>
+
+      <input
+        id="global-search-input"
+        class="search-input"
+        type="search"
+        role="combobox"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="搜索全部主题、手稿、小节与导图…"
+        aria-label="搜索全部主题、手稿、小节与导图"
+        aria-autocomplete="list"
+        aria-expanded="true"
+        aria-controls="global-search-listbox"
+      />
+
+      <button
+        type="button"
+        class="search-clear"
+        data-search-clear
+        hidden
+        aria-label="清空搜索词"
+      >
+        清空
+      </button>
+
+      <button
+        type="button"
+        class="search-close"
+        data-search-close
+        aria-label="关闭搜索弹窗"
+      >
+        <kbd>Esc</kbd>
+      </button>
+    </div>
+
+    {
+      currentTopicId && (
+        <div class="search-scope-bar" role="group" aria-label="搜索范围">
+          <div class="search-scope-tabs">
+            <button
+              type="button"
+              class="search-scope-btn"
+              data-scope="all"
+              aria-pressed="true"
+            >
+              全部主题
+            </button>
+            <button
+              type="button"
+              class="search-scope-btn"
+              data-scope="current"
+              aria-pressed="false"
+            >
+              仅当前主题：{currentTopicTitle}
+            </button>
+          </div>
+          <span class="search-scope-hint" aria-hidden="true">
+            <kbd>Tab</kbd> 切换范围
+          </span>
+        </div>
+      )
+    }
+
+    <div
+      id="global-search-status"
+      class="search-status sr-only"
+      aria-live="polite"
+    >
+    </div>
+
+    <div
+      id="global-search-listbox"
+      class="search-results"
+      role="listbox"
+      aria-label="搜索结果与主题入口"
+    >
+    </div>
+
+    <footer class="search-footer">
+      <div class="search-hints" aria-hidden="true">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>↵</kbd> 打开</span>
+        <span><kbd data-platform-mod>⌘</kbd><kbd>↵</kbd> 新标签</span>
+        <span><kbd>Esc</kbd> 关闭</span>
+      </div>
+      <span class="search-meta" data-search-meta>全站检索</span>
+    </footer>
+  </div>
+</dialog>
+
+<script>
+  import { prepareIndex, searchIndex } from '../lib/search-engine.mjs';
+  import { normalizePath } from '../lib/topics.mjs';
+
+  const FLASH_STORAGE_KEY = 'lip:search-flash';
+
+  const dialog = document.getElementById(
+    'global-search-dialog',
+  ) as HTMLDialogElement | null;
+
+  if (dialog) {
+    const input = document.getElementById(
+      'global-search-input',
+    ) as HTMLInputElement;
+    const listbox = document.getElementById(
+      'global-search-listbox',
+    ) as HTMLElement;
+    const statusEl = document.getElementById(
+      'global-search-status',
+    ) as HTMLElement;
+    const clearBtn = dialog.querySelector<HTMLButtonElement>(
+      '[data-search-clear]',
+    )!;
+    const closeBtn = dialog.querySelector<HTMLButtonElement>(
+      '[data-search-close]',
+    )!;
+    const metaEl = dialog.querySelector<HTMLElement>('[data-search-meta]')!;
+    const scopeBtns = [
+      ...dialog.querySelectorAll<HTMLButtonElement>('[data-scope]'),
+    ];
+    const openBtns = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-search-open]'),
+    ];
+
+    const currentPath = normalizePath(dialog.dataset.currentPath || '/');
+    const currentTopicId = dialog.dataset.currentTopicId || '';
+    const currentTopicTitle = dialog.dataset.currentTopicTitle || '';
+
+    const isApple = /Mac|iPhone|iPad|iPod/i.test(
+      navigator.platform || navigator.userAgent,
+    );
+
+    // 根据操作系统调整键帽提示
+    for (const el of document.querySelectorAll<HTMLElement>(
+      '[data-platform-shortcut]',
+    )) {
+      el.textContent = isApple ? '⌘K' : 'Ctrl K';
+    }
+    for (const el of dialog.querySelectorAll<HTMLElement>(
+      '[data-platform-mod]',
+    )) {
+      el.textContent = isApple ? '⌘' : 'Ctrl';
+    }
+
+    interface PreparedIndex {
+      topics: {
+        id: string;
+        title: string;
+        description: string;
+        href: string;
+        pageCount: number;
+        pages: { title: string; href: string; isTopicIndex: boolean }[];
+      }[];
+      items: unknown[];
+    }
+
+    let preparedIndex: PreparedIndex | null = null;
+    let indexPromise: Promise<PreparedIndex> | null = null;
+    let loadError = false;
+    let scope: 'all' | 'current' = 'all';
+    let activeIndex = -1;
+    let isComposing = false;
+    let lastFocused: HTMLElement | null = null;
+
+    function loadIndex(): Promise<PreparedIndex> {
+      if (preparedIndex) return Promise.resolve(preparedIndex);
+      if (indexPromise) return indexPromise;
+      loadError = false;
+      indexPromise = fetch('/search-index.json')
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
+        .then((data) => {
+          preparedIndex = prepareIndex(data) as PreparedIndex;
+          return preparedIndex;
+        })
+        .catch((err) => {
+          loadError = true;
+          indexPromise = null;
+          throw err;
+        });
+      return indexPromise;
+    }
+
+    function appendHighlighted(
+      parent: HTMLElement,
+      text: string,
+      ranges: { start: number; end: number }[],
+    ) {
+      if (!ranges.length) {
+        parent.append(document.createTextNode(text));
+        return;
+      }
+      let cursor = 0;
+      for (const range of ranges) {
+        if (range.start > cursor) {
+          parent.append(document.createTextNode(text.slice(cursor, range.start)));
+        }
+        const mark = document.createElement('mark');
+        mark.className = 'search-mark';
+        mark.textContent = text.slice(range.start, range.end);
+        parent.append(mark);
+        cursor = range.end;
+      }
+      if (cursor < text.length) {
+        parent.append(document.createTextNode(text.slice(cursor)));
+      }
+    }
+
+    function getOptionEls(): HTMLAnchorElement[] {
+      return [...listbox.querySelectorAll<HTMLAnchorElement>('[role="option"]')];
+    }
+
+    function setActive(index: number, shouldScroll = true) {
+      const options = getOptionEls();
+      if (!options.length) {
+        activeIndex = -1;
+        input.removeAttribute('aria-activedescendant');
+        return;
+      }
+      const bounded = ((index % options.length) + options.length) % options.length;
+      activeIndex = bounded;
+
+      options.forEach((opt, i) => {
+        const selected = i === bounded;
+        opt.setAttribute('aria-selected', selected ? 'true' : 'false');
+        opt.classList.toggle('is-active', selected);
+      });
+
+      const activeEl = options[bounded];
+      input.setAttribute('aria-activedescendant', activeEl.id);
+      if (shouldScroll) {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function updateScopeUI() {
+      for (const btn of scopeBtns) {
+        btn.setAttribute(
+          'aria-pressed',
+          btn.dataset.scope === scope ? 'true' : 'false',
+        );
+      }
+      input.placeholder =
+        scope === 'current' && currentTopicTitle
+          ? `在「${currentTopicTitle}」内搜索手稿、小节与导图…`
+          : '搜索全部主题、手稿、小节与导图…';
+    }
+
+    function createGroupLabel(text: string): HTMLElement {
+      const label = document.createElement('div');
+      label.className = 'search-group-label';
+      label.setAttribute('aria-hidden', 'true');
+      label.textContent = text;
+      return label;
+    }
+
+    function handleOptionNavigate(
+      anchor: HTMLAnchorElement,
+      event?: MouseEvent | KeyboardEvent,
+    ) {
+      const href = anchor.getAttribute('href');
+      if (!href) return;
+
+      const openInNewTab = Boolean(
+        event && (event.metaKey || event.ctrlKey || event.shiftKey),
+      );
+
+      if (openInNewTab) {
+        if (event instanceof KeyboardEvent) {
+          event.preventDefault();
+          window.open(href, '_blank', 'noopener,noreferrer');
+        }
+        return;
+      }
+
+      const targetUrl = new URL(href, window.location.origin);
+      const targetPath = normalizePath(targetUrl.pathname);
+      const targetHash = targetUrl.hash;
+
+      if (targetHash) {
+        if (targetPath === currentPath) {
+          event?.preventDefault();
+          closeDialog();
+          if (window.location.hash !== targetHash) {
+            history.pushState(null, '', targetHash);
+          }
+          window.dispatchEvent(
+            new CustomEvent('lip:flash-heading', {
+              detail: { hash: targetHash },
+            }),
+          );
+          return;
+        }
+        try {
+          sessionStorage.setItem(
+            FLASH_STORAGE_KEY,
+            JSON.stringify({
+              path: targetPath,
+              hash: targetHash,
+              ts: Date.now(),
+            }),
+          );
+        } catch {
+          // 隐私模式或禁用存储时忽略落点闪烁提示
+        }
+      }
+
+      if (event instanceof KeyboardEvent) {
+        event.preventDefault();
+        closeDialog();
+        window.location.href = href;
+      } else {
+        closeDialog();
+      }
+    }
+
+    function createOptionRow(
+      optionIndex: number,
+      config: {
+        href: string;
+        badgeText: string;
+        badgeKind: 'topic' | 'page' | 'section';
+        breadcrumb: string;
+        title: string;
+        titleRanges?: { start: number; end: number }[];
+        snippet?: string;
+        snippetRanges?: { start: number; end: number }[];
+        snippetPrefix?: string;
+        isCurrent?: boolean;
+      },
+    ): HTMLAnchorElement {
+      const a = document.createElement('a');
+      a.id = `search-opt-${optionIndex}`;
+      a.className = 'search-item';
+      a.href = config.href;
+      a.setAttribute('role', 'option');
+      a.setAttribute('aria-selected', 'false');
+
+      const body = document.createElement('div');
+      body.className = 'search-item-body';
+
+      const metaRow = document.createElement('div');
+      metaRow.className = 'search-item-meta';
+
+      const badge = document.createElement('span');
+      badge.className = `search-badge search-badge--${config.badgeKind}`;
+      badge.textContent = config.badgeText;
+      metaRow.append(badge);
+
+      if (config.breadcrumb) {
+        const crumb = document.createElement('span');
+        crumb.className = 'search-crumb';
+        crumb.textContent = config.breadcrumb;
+        metaRow.append(crumb);
+      }
+
+      if (config.isCurrent) {
+        const currentTag = document.createElement('span');
+        currentTag.className = 'search-current-tag';
+        currentTag.textContent = '当前';
+        metaRow.append(currentTag);
+      }
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'search-item-title';
+      appendHighlighted(titleEl, config.title, config.titleRanges ?? []);
+
+      body.append(metaRow, titleEl);
+
+      if (config.snippet) {
+        const snippetEl = document.createElement('p');
+        snippetEl.className = 'search-item-snippet';
+        if (config.snippetPrefix) {
+          const prefix = document.createElement('span');
+          prefix.className = 'search-snippet-tag';
+          prefix.textContent = config.snippetPrefix;
+          snippetEl.append(prefix);
+        }
+        appendHighlighted(snippetEl, config.snippet, config.snippetRanges ?? []);
+        body.append(snippetEl);
+      }
+
+      const enterHint = document.createElement('span');
+      enterHint.className = 'search-item-enter';
+      enterHint.setAttribute('aria-hidden', 'true');
+      enterHint.textContent = '↵';
+
+      a.append(body, enterHint);
+
+      a.addEventListener('mousemove', () => {
+        if (activeIndex !== optionIndex) {
+          setActive(optionIndex, false);
+        }
+      });
+
+      a.addEventListener('click', (event) => {
+        handleOptionNavigate(a, event);
+      });
+
+      return a;
+    }
+
+    function renderEmptyQuery(data: PreparedIndex) {
+      listbox.replaceChildren();
+      let optionIndex = 0;
+
+      const currentTopic = currentTopicId
+        ? data.topics.find((t) => t.id === currentTopicId)
+        : undefined;
+
+      if (scope === 'all') {
+        listbox.append(createGroupLabel('快速切换主题'));
+        for (const topic of data.topics) {
+          listbox.append(
+            createOptionRow(optionIndex++, {
+              href: topic.href,
+              badgeText: '主题',
+              badgeKind: 'topic',
+              breadcrumb: `/${topic.id}/ · ${topic.pageCount} 篇手稿`,
+              title: topic.title,
+              snippet: topic.description,
+              isCurrent: topic.id === currentTopicId,
+            }),
+          );
+        }
+      }
+
+      if (currentTopic && currentTopic.pages.length) {
+        listbox.append(
+          createGroupLabel(
+            scope === 'current'
+              ? `当前主题：${currentTopic.title}`
+              : '当前主题手稿',
+          ),
+        );
+        for (const page of currentTopic.pages) {
+          listbox.append(
+            createOptionRow(optionIndex++, {
+              href: page.href,
+              badgeText: page.isTopicIndex ? '概览' : '手稿',
+              badgeKind: page.isTopicIndex ? 'topic' : 'page',
+              breadcrumb: currentTopic.title,
+              title: page.title,
+              isCurrent: normalizePath(page.href) === currentPath,
+            }),
+          );
+        }
+      }
+
+      metaEl.textContent = `共 ${data.topics.length} 个主题`;
+      statusEl.textContent = `已列出 ${optionIndex} 个快速跳转入口`;
+      setActive(0, false);
+    }
+
+    function renderResults() {
+      const query = input.value.trim();
+      clearBtn.hidden = query.length === 0;
+
+      if (loadError) {
+        listbox.replaceChildren();
+        const box = document.createElement('div');
+        box.className = 'search-empty';
+        const p = document.createElement('p');
+        p.textContent = '搜索索引载入失败，请检查网络连接后重试。';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'search-action-btn';
+        retry.textContent = '重新加载索引';
+        retry.addEventListener('click', () => {
+          renderLoading();
+          loadIndex()
+            .then(() => renderResults())
+            .catch(() => renderResults());
+        });
+        box.append(p, retry);
+        listbox.append(box);
+        metaEl.textContent = '索引不可用';
+        statusEl.textContent = '搜索索引载入失败';
+        setActive(-1, false);
+        return;
+      }
+
+      if (!preparedIndex) {
+        renderLoading();
+        return;
+      }
+
+      if (!query) {
+        renderEmptyQuery(preparedIndex);
+        return;
+      }
+
+      const scopeTopicId =
+        scope === 'current' && currentTopicId ? currentTopicId : null;
+      const results = searchIndex(preparedIndex, query, {
+        scopeTopicId,
+        currentTopicId: currentTopicId || null,
+        limit: 20,
+      });
+
+      listbox.replaceChildren();
+
+      if (!results.length) {
+        const box = document.createElement('div');
+        box.className = 'search-empty';
+        const p = document.createElement('p');
+        p.textContent =
+          scope === 'current' && currentTopicTitle
+            ? `在「${currentTopicTitle}」中没有找到与「${query}」相关的内容。`
+            : `没有找到与「${query}」相关的内容，试试换个关键词或拆分词语。`;
+        box.append(p);
+
+        if (scope === 'current') {
+          const switchBtn = document.createElement('button');
+          switchBtn.type = 'button';
+          switchBtn.className = 'search-action-btn';
+          switchBtn.textContent = '改为搜索全部主题';
+          switchBtn.addEventListener('click', () => {
+            scope = 'all';
+            updateScopeUI();
+            renderResults();
+            input.focus();
+          });
+          box.append(switchBtn);
+        }
+
+        listbox.append(box);
+        metaEl.textContent = '0 处匹配';
+        statusEl.textContent = '未找到匹配结果';
+        setActive(-1, false);
+        return;
+      }
+
+      results.forEach((res, idx) => {
+        const badgeText =
+          res.kind === 'topic'
+            ? '主题'
+            : res.kind === 'page'
+              ? '手稿'
+              : '小节';
+        const breadcrumb =
+          res.kind === 'topic'
+            ? `/${res.topicId}/`
+            : res.kind === 'page'
+              ? res.topicTitle
+              : res.pageTitle === res.topicTitle
+                ? res.topicTitle
+                : `${res.topicTitle} · ${res.pageTitle}`;
+
+        listbox.append(
+          createOptionRow(idx, {
+            href: res.href,
+            badgeText,
+            badgeKind: res.kind,
+            breadcrumb,
+            title: res.primaryTitle,
+            titleRanges: res.titleRanges,
+            snippet: res.snippetText,
+            snippetRanges: res.snippetRanges,
+            snippetPrefix: res.snippetSource === 'diagram' ? '导图' : undefined,
+          }),
+        );
+      });
+
+      const countText = `找到 ${results.length} 处匹配`;
+      metaEl.textContent = countText;
+      statusEl.textContent = countText;
+      setActive(0, false);
+    }
+
+    function renderLoading() {
+      listbox.replaceChildren();
+      const box = document.createElement('div');
+      box.className = 'search-empty';
+      const p = document.createElement('p');
+      p.textContent = '正在载入全站索引…';
+      box.append(p);
+      listbox.append(box);
+      metaEl.textContent = '载入中';
+      setActive(-1, false);
+    }
+
+    function openDialog() {
+      if (dialog!.open) {
+        input.focus();
+        input.select();
+        return;
+      }
+      lastFocused =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      // 每次打开始终默认全局搜索，方便随时跨主题直达
+      scope = 'all';
+      updateScopeUI();
+      document.documentElement.setAttribute('data-search-open', 'true');
+      dialog!.showModal();
+      input.focus();
+      input.select();
+
+      if (preparedIndex) {
+        renderResults();
+      } else {
+        renderLoading();
+        loadIndex()
+          .then(() => {
+            if (dialog!.open) renderResults();
+          })
+          .catch(() => {
+            if (dialog!.open) renderResults();
+          });
+      }
+    }
+
+    function closeDialog() {
+      if (!dialog!.open) return;
+      dialog!.close();
+    }
+
+    dialog.addEventListener('close', () => {
+      document.documentElement.removeAttribute('data-search-open');
+      if (lastFocused && document.contains(lastFocused)) {
+        lastFocused.focus();
+      }
+      lastFocused = null;
+    });
+
+    // 点击遮罩空白区域关闭弹窗
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) {
+        closeDialog();
+      }
+    });
+
+    // 悬停或聚焦按钮时提前预热静态索引
+    for (const btn of openBtns) {
+      btn.addEventListener('click', openDialog);
+      btn.addEventListener('pointerenter', () => {
+        loadIndex().catch(() => {});
+      }, { once: true });
+      btn.addEventListener('focus', () => {
+        loadIndex().catch(() => {});
+      }, { once: true });
+    }
+
+    closeBtn.addEventListener('click', closeDialog);
+
+    clearBtn.addEventListener('click', () => {
+      input.value = '';
+      renderResults();
+      input.focus();
+    });
+
+    for (const btn of scopeBtns) {
+      btn.addEventListener('click', () => {
+        scope = btn.dataset.scope === 'current' ? 'current' : 'all';
+        updateScopeUI();
+        renderResults();
+        input.focus();
+      });
+    }
+
+    input.addEventListener('compositionstart', () => {
+      isComposing = true;
+    });
+    input.addEventListener('compositionend', () => {
+      isComposing = false;
+      renderResults();
+    });
+    input.addEventListener('input', () => {
+      renderResults();
+    });
+
+    // 弹窗内键盘导航
+    dialog.addEventListener('keydown', (event) => {
+      if (isComposing || event.isComposing) return;
+
+      if (event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'n')) {
+        event.preventDefault();
+        setActive(activeIndex + 1);
+        return;
+      }
+      if (event.key === 'ArrowUp' || (event.ctrlKey && event.key === 'p')) {
+        event.preventDefault();
+        setActive(activeIndex - 1);
+        return;
+      }
+      if (event.key === 'Home') {
+        const options = getOptionEls();
+        if (options.length) {
+          event.preventDefault();
+          setActive(0);
+        }
+        return;
+      }
+      if (event.key === 'End') {
+        const options = getOptionEls();
+        if (options.length) {
+          event.preventDefault();
+          setActive(options.length - 1);
+        }
+        return;
+      }
+      if (
+        event.key === 'Tab' &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        document.activeElement === input &&
+        scopeBtns.length > 1
+      ) {
+        event.preventDefault();
+        scope = scope === 'all' ? 'current' : 'all';
+        updateScopeUI();
+        renderResults();
+        input.focus();
+        return;
+      }
+      if (event.key === 'Enter') {
+        const options = getOptionEls();
+        const activeOption = options[activeIndex];
+        if (activeOption) {
+          handleOptionNavigate(activeOption, event);
+        }
+        return;
+      }
+    });
+
+    function isEditableTarget(target: EventTarget | null): boolean {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (target.isContentEditable) return true;
+      return Boolean(target.closest('[contenteditable="true"]'));
+    }
+
+    // 全局快捷键：Cmd/Ctrl + K 随时切换，非输入焦点下按 / 呼出；保留 Cmd/Ctrl + F 给浏览器原生页内查找
+    document.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+
+      const isModK =
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 'k';
+
+      if (isModK) {
+        event.preventDefault();
+        if (dialog!.open) {
+          closeDialog();
+        } else {
+          openDialog();
+        }
+        return;
+      }
+
+      if (
+        event.key === '/' &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !dialog!.open &&
+        !isEditableTarget(event.target)
+      ) {
+        event.preventDefault();
+        openDialog();
+      }
+    });
+  }
+</script>

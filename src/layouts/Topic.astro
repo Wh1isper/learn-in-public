@@ -37,7 +37,12 @@ const tocHeadings = headings.filter(
 const isTopicIndex = currentPath === normalizePath(topic.href);
 ---
 
-<Base title={title} description={description}>
+<Base
+  title={title}
+  description={description}
+  currentTopicId={topic.id}
+  currentTopicTitle={topic.title}
+>
   <div class="reading-shell">
     <aside class="topic-sidebar" aria-label="主题内导航">
       <a class="back-link" href="/">
@@ -202,7 +207,18 @@ const isTopicIndex = currentPath === normalizePath(topic.href);
     }
   }
 
-  // 2. 锚点大小写与中文 URL 编码容错跳转
+  // 2. 锚点大小写与中文 URL 编码容错跳转 + 搜索落点短暂高亮
+  const FLASH_STORAGE_KEY = 'lip:search-flash';
+
+  function flashHeadingElement(el: HTMLElement | null) {
+    if (!el) return;
+    el.classList.remove('search-target-flash');
+    // 强制重排以支持连续多次点击同一小节重播高亮
+    void el.offsetWidth;
+    el.classList.add('search-target-flash');
+    window.setTimeout(() => el.classList.remove('search-target-flash'), 2200);
+  }
+
   function resolveHeadingByHash(rawHash: string): HTMLElement | null {
     const raw = rawHash.replace(/^#/, '');
     if (!raw) return null;
@@ -240,8 +256,45 @@ const isTopicIndex = currentPath === normalizePath(topic.href);
     }
   }
 
+  function consumePendingSearchFlash() {
+    let raw: string | null = null;
+    try {
+      raw = sessionStorage.getItem(FLASH_STORAGE_KEY);
+      if (raw) sessionStorage.removeItem(FLASH_STORAGE_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    try {
+      const payload = JSON.parse(raw) as {
+        path?: string;
+        hash?: string;
+        ts?: number;
+      };
+      if (!payload.hash || !payload.ts || Date.now() - payload.ts > 5000) {
+        return;
+      }
+      const target = resolveHeadingByHash(payload.hash);
+      if (target) {
+        flashHeadingElement(target);
+      }
+    } catch {
+      // 忽略损坏的临时状态
+    }
+  }
+
   scrollHashIfNeeded();
+  consumePendingSearchFlash();
   window.addEventListener('hashchange', scrollHashIfNeeded);
+  window.addEventListener('lip:flash-heading', (event) => {
+    const hash = (event as CustomEvent<{ hash?: string }>).detail?.hash;
+    if (!hash) return;
+    const target = resolveHeadingByHash(hash);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      flashHeadingElement(target);
+    }
+  });
 
   // 3. 点击标题锚点时自动复制人类可读的中文链接
   for (const anchor of document.querySelectorAll<HTMLAnchorElement>(

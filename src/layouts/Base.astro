@@ -1,14 +1,17 @@
 ---
 import 'katex/dist/katex.min.css';
 import '../styles/global.css';
+import SearchModal from '../components/SearchModal.astro';
 import { normalizePath } from '../lib/topics.mjs';
 
 interface Props {
   title: string;
   description: string;
+  currentTopicId?: string;
+  currentTopicTitle?: string;
 }
 
-const { title, description } = Astro.props;
+const { title, description, currentTopicId, currentTopicTitle } = Astro.props;
 const currentPath = normalizePath(Astro.url.pathname);
 const isHome = currentPath === '/';
 const isNotFound = currentPath === '/404/';
@@ -69,6 +72,32 @@ const isNotFound = currentPath === '/404/';
         </a>
 
         <nav class="header-nav" aria-label="网站导航">
+          <button
+            type="button"
+            class="search-trigger"
+            data-search-open
+            aria-label="全局搜索或快速切换主题（快捷键 ⌘K 或 /）"
+            aria-haspopup="dialog"
+            aria-controls="global-search-dialog"
+          >
+            <svg
+              class="search-trigger-icon"
+              viewBox="0 0 20 20"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="9" cy="9" r="6" />
+              <path d="M13.6 13.6L17.2 17.2" />
+            </svg>
+            <span class="search-trigger-label">搜索</span>
+            <kbd class="search-trigger-kbd" data-platform-shortcut>⌘K</kbd>
+          </button>
           <a href="/" aria-current={isHome ? 'page' : undefined}>
             主题目录
           </a>
@@ -97,5 +126,11 @@ const isNotFound = currentPath === '/404/';
         </a>
       </div>
     </footer>
+
+    <SearchModal
+      currentPath={currentPath}
+      currentTopicId={currentTopicId}
+      currentTopicTitle={currentTopicTitle}
+    />
   </body>
 </html>

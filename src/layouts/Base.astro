@@ -111,6 +111,17 @@ const structuredData = {
         <meta property="og:url" content={canonical} />
         <meta property="og:locale" content="zh_CN" />
         <meta property="og:site_name" content={siteName} />
+        <meta
+          property="og:image"
+          content={new URL('/og-card.png', Astro.site).href}
+        />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta
+          property="og:image:alt"
+          content="公开学习：Wh1isper 的学习手稿与探索导图 · learn.wh1isper.top"
+        />
+        <meta name="twitter:card" content="summary_large_image" />
         <script
           type="application/ld+json"
           set:html={JSON.stringify(structuredData).replaceAll('<', '\\u003c')}

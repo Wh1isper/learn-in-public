@@ -1,5 +1,6 @@
 ---
 import Base from './Base.astro';
+import CodeBlocks from '../components/CodeBlocks.astro';
 import { normalizePath } from '../lib/topics.mjs';
 
 interface TopicPage {
@@ -76,7 +77,9 @@ const isTopicIndex = currentPath === normalizePath(topic.href);
         <div class="article-kicker">
           <a href={topic.href}>{topic.title}</a>
           {!isTopicIndex && <span aria-hidden="true">/</span>}
-          {!isTopicIndex && <span>学习手稿</span>}
+          {!isTopicIndex && (
+            <span>学习手稿 {String(currentIndex).padStart(2, '0')}</span>
+          )}
         </div>
         <h1>{title}</h1>
         <p class="lede">{description}</p>
@@ -140,74 +143,11 @@ const isTopicIndex = currentPath === normalizePath(topic.href);
       </aside>
     )}
   </div>
+  <CodeBlocks />
 </Base>
 
 <script>
-  // 1. 按需渲染 Mermaid 思维导图（保留可展开文字源稿）
-  const blocks = document.querySelectorAll<HTMLElement>(
-    'pre code.language-mermaid, pre[data-language="mermaid"] code',
-  );
-  if (blocks.length) {
-    const { default: mermaid } = await import('mermaid');
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      theme: 'base',
-      fontFamily:
-        "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', sans-serif",
-      themeVariables: {
-        background: '#fbf9f4',
-        primaryColor: '#f2efe7',
-        primaryTextColor: '#1c1b18',
-        primaryBorderColor: '#1d4e5f',
-        lineColor: '#6f6a5f',
-        secondaryColor: '#e6eff2',
-        tertiaryColor: '#fbf9f4',
-        fontSize: '14px',
-      },
-      flowchart: {
-        curve: 'basis',
-        padding: 16,
-        nodeSpacing: 36,
-        rankSpacing: 44,
-        wrappingWidth: 300,
-        htmlLabels: false,
-      },
-    });
-
-    for (const [index, block] of [...blocks].entries()) {
-      const pre = block.parentElement!;
-      const source = block.textContent ?? '';
-      try {
-        const { svg } = await mermaid.render(`mindmap-${index}`, source);
-        const figure = document.createElement('figure');
-        figure.className = 'mindmap';
-
-        const viewport = document.createElement('div');
-        viewport.className = 'mindmap-viewport';
-        viewport.setAttribute('role', 'img');
-        viewport.setAttribute('aria-label', '探索思维导图；下方可展开文字源稿');
-        viewport.innerHTML = svg;
-
-        const details = document.createElement('details');
-        const summary = document.createElement('summary');
-        summary.textContent = '查看导图文字源稿';
-        details.append(summary);
-
-        pre.replaceWith(figure);
-        details.append(pre);
-        figure.append(viewport, details);
-      } catch (error) {
-        console.error('导图绘制失败，已保留文字源稿。', error);
-        const message = document.createElement('p');
-        message.className = 'mindmap-fallback';
-        message.textContent = '导图暂时无法绘制，以下为完整文字源稿。';
-        pre.before(message);
-      }
-    }
-  }
-
-  // 2. 锚点大小写与中文 URL 编码容错跳转 + 搜索落点短暂高亮
+  // 1. 锚点大小写与中文 URL 编码容错跳转 + 搜索落点短暂高亮
   const FLASH_STORAGE_KEY = 'lip:search-flash';
 
   function flashHeadingElement(el: HTMLElement | null) {
@@ -296,7 +236,7 @@ const isTopicIndex = currentPath === normalizePath(topic.href);
     }
   });
 
-  // 3. 点击标题锚点时自动复制人类可读的中文链接
+  // 2. 点击标题锚点时自动复制人类可读的中文链接
   for (const anchor of document.querySelectorAll<HTMLAnchorElement>(
     '.prose .heading-anchor',
   )) {
@@ -314,7 +254,7 @@ const isTopicIndex = currentPath === normalizePath(topic.href);
     });
   }
 
-  // 4. 右侧目录滚动高亮
+  // 3. 右侧目录滚动高亮
   const tocLinks = [
     ...document.querySelectorAll<HTMLAnchorElement>(
       '.page-outline .outline-nav a',

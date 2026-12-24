@@ -1,0 +1,209 @@
+<dialog class="mindmap-lightbox" aria-label="放大查看思维导图">
+  <form method="dialog">
+    <span>思维导图</span>
+    <button type="button" data-zoom-out aria-label="缩小导图">
+      −
+    </button>
+    <output>125%</output>
+    <button type="button" data-zoom-in aria-label="放大导图">
+      +
+    </button>
+    <button autofocus>关闭</button>
+  </form>
+</dialog>
+
+<script>
+  const diagrams: {
+    wrapper: HTMLElement;
+    viewport: HTMLElement;
+    source: string;
+  }[] = [];
+  for (const pre of document.querySelectorAll<HTMLElement>(
+    '.prose pre.astro-code',
+  )) {
+    const source = pre.querySelector('code')!.textContent ?? '';
+    const wrapper = document.createElement('div');
+    wrapper.className = 'code-block';
+    const bar = document.createElement('div');
+    bar.className = 'code-bar';
+    bar.textContent = pre.dataset.language ?? '纯文本';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = '复制代码';
+    copy.setAttribute('aria-live', 'polite');
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(source);
+        copy.textContent = '已复制';
+      } catch {
+        copy.textContent = '请手动复制';
+      }
+      window.setTimeout(() => (copy.textContent = '复制代码'), 1800);
+    });
+    bar.append(copy);
+    pre.replaceWith(wrapper);
+    wrapper.append(bar, pre);
+    if (pre.dataset.language === 'mermaid') {
+      const viewport = document.createElement('div');
+      viewport.className = 'mindmap-viewport';
+      viewport.setAttribute('role', 'img');
+      viewport.setAttribute('aria-label', '探索思维导图；下方可展开文字源稿');
+      diagrams.push({ wrapper, viewport, source });
+    }
+  }
+
+  if (diagrams.length) {
+    const lightbox =
+      document.querySelector<HTMLDialogElement>('.mindmap-lightbox')!;
+    const scale = lightbox.querySelector('output')!;
+    function setZoom(percent: number) {
+      const value = Math.max(25, Math.min(250, percent));
+      scale.value = `${value}%`;
+      lightbox.style.setProperty('--zoom', String(value / 100));
+    }
+    lightbox
+      .querySelector('[data-zoom-out]')!
+      .addEventListener('click', () => setZoom(parseInt(scale.value) - 25));
+    lightbox
+      .querySelector('[data-zoom-in]')!
+      .addEventListener('click', () => setZoom(parseInt(scale.value) + 25));
+    lightbox.addEventListener('click', (event) => {
+      if (event.target === lightbox) lightbox.close();
+    });
+
+    // 宽图在窄屏上从首个节点读起，不让读者先看到一片空白。
+    function showStart(viewport: HTMLElement) {
+      const start = viewport.querySelector('.node')?.getBoundingClientRect();
+      if (!start) return;
+      const bounds = viewport.getBoundingClientRect();
+      viewport.scrollLeft +=
+        start.left + start.width / 2 - bounds.left - bounds.width / 2;
+    }
+
+    function enlarge(viewport: HTMLElement) {
+      // 移动原图，避免复制 SVG 后出现重复的节点标识和箭头引用。
+      const placeholder = document.createElement('div');
+      placeholder.style.height = `${viewport.offsetHeight}px`;
+      const left = viewport.scrollLeft;
+      viewport.replaceWith(placeholder);
+      lightbox.append(viewport);
+      setZoom(window.innerWidth < 500 ? 100 : 125);
+      lightbox.showModal();
+      viewport.scrollTo(0, 0);
+      showStart(viewport);
+      lightbox.addEventListener(
+        'close',
+        () => {
+          placeholder.replaceWith(viewport);
+          viewport.scrollTo(left, 0);
+        },
+        { once: true },
+      );
+    }
+
+    const { default: mermaid } = await import('mermaid');
+    // 切换时仅替换图像，保留文字源稿的展开状态。
+    let revision = 0;
+    async function drawDiagrams() {
+      const current = ++revision;
+      const root = document.documentElement;
+      const darkMode = root.dataset.theme === 'dark';
+      const styles = getComputedStyle(root);
+      const color = (name: string) =>
+        styles.getPropertyValue(`--${name}`).trim();
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: 'base',
+        look: 'classic',
+        fontFamily: styles.getPropertyValue('--font-sans'),
+        themeVariables: {
+          darkMode,
+          // 基础主题在深色下会把自动派生的雷达图系列色压成黑色。
+          cScale0: color('accent-deep'),
+          cScale1: darkMode ? '#68ccc3' : '#19746e',
+          cScale2: darkMode ? '#c2a1ff' : '#7151a1',
+          cScale3: darkMode ? '#ff8983' : '#b63d44',
+          scaleLabelColor: color('ink'),
+          radar: {
+            axisColor: color('muted'),
+            axisStrokeWidth: 1,
+            graticuleColor: color('line-strong'),
+            graticuleOpacity: 0.08,
+            curveOpacity: 0.12,
+            curveStrokeWidth: 2.5,
+          },
+          background: color('card'),
+          primaryColor: color('accent-soft'),
+          primaryTextColor: color('ink'),
+          primaryBorderColor: color('accent'),
+          secondaryColor: color('ochre-soft'),
+          secondaryTextColor: color('ink-body'),
+          secondaryBorderColor: color('ochre'),
+          tertiaryColor: color('paper'),
+          tertiaryTextColor: color('ink'),
+          tertiaryBorderColor: color('line-strong'),
+          clusterBkg: color('paper'),
+          clusterBorder: color('line-strong'),
+          titleColor: color('ink'),
+          lineColor: color('muted'),
+          edgeLabelBackground: color('card'),
+          fontSize: '14px',
+        },
+        flowchart: {
+          curve: 'basis',
+          padding: 16,
+          nodeSpacing: 36,
+          rankSpacing: 44,
+          wrappingWidth: 300,
+          htmlLabels: false,
+        },
+      });
+
+      for (const [index, { wrapper, viewport, source }] of diagrams.entries()) {
+        try {
+          const { svg } = await mermaid.render(
+            `mindmap-${current}-${index}`,
+            source,
+          );
+          // 连续切换时，不让旧主题的异步结果覆盖新图。
+          if (current !== revision) return;
+          viewport.innerHTML = svg;
+          const diagram = viewport.querySelector('svg')!;
+          viewport.style.setProperty(
+            '--diagram-width',
+            `${diagram.viewBox.baseVal.width}px`,
+          );
+          wrapper.classList.remove('mindmap-fallback');
+          if (viewport.isConnected) continue;
+
+          const figure = document.createElement('figure');
+          figure.className = 'mindmap';
+          const details = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.textContent = '查看导图文字源稿';
+          const zoom = document.createElement('button');
+          zoom.type = 'button';
+          zoom.className = 'mindmap-zoom';
+          zoom.textContent = '放大查看';
+          zoom.setAttribute('aria-haspopup', 'dialog');
+          zoom.addEventListener('click', () => enlarge(viewport));
+          viewport.addEventListener('click', () => {
+            if (!lightbox.open) enlarge(viewport);
+          });
+          wrapper.replaceWith(figure);
+          details.append(summary, wrapper);
+          figure.append(zoom, viewport, details);
+          showStart(viewport);
+        } catch (error) {
+          if (current !== revision) return;
+          console.error('导图绘制失败，已保留文字源稿。', error);
+          if (!viewport.isConnected) wrapper.classList.add('mindmap-fallback');
+        }
+      }
+    }
+
+    window.addEventListener('lip:theme-change', drawDiagrams);
+    await drawDiagrams();
+  }
+</script>

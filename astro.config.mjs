@@ -18,12 +18,9 @@ export default defineConfig({
   output: 'static',
   trailingSlash: 'always',
   markdown: {
-    syntaxHighlight: {
-      type: 'shiki',
-      excludeLangs: ['mermaid'],
-    },
+    syntaxHighlight: 'shiki',
     shikiConfig: {
-      theme: 'github-light',
+      themes: { light: 'github-light', dark: 'github-dark' },
     },
     processor: unified({
       smartypants: false,

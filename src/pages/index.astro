@@ -10,7 +10,7 @@ const topics = organizeTopics(await getCollection('pages'));
   <main id="main" class="home">
     <header class="home-hero">
       <div class="hero-copy">
-        <p class="eyebrow">学习手稿与导图</p>
+        <p class="eyebrow">Wh1isper 的学习手札</p>
         <h1>主题目录</h1>
       </div>
       <p class="topic-count" aria-label={`共 ${topics.length} 个主题`}>
@@ -25,7 +25,7 @@ const topics = organizeTopics(await getCollection('pages'));
           {topics.map((topic, index) => (
             <a class="topic-card" href={topic.href}>
               <div class="card-top">
-                <span class="card-index">
+                <span class="card-index" aria-hidden="true">
                   {String(index + 1).padStart(2, '0')}
                 </span>
                 <span class="card-slug">/{topic.id}/</span>

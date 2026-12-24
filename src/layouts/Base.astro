@@ -23,7 +23,53 @@ const isNotFound = currentPath === '/404/';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#fbf9f4" />
+    <meta name="theme-color" content="#f6f3eb" />
+    <script is:inline>
+      (() => {
+        const key = 'wh1isper-theme';
+        const system = matchMedia('(prefers-color-scheme: dark)');
+        const root = document.documentElement;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        let choice;
+        try {
+          const saved = localStorage.getItem(key);
+          if (saved === 'light' || saved === 'dark') choice = saved;
+        } catch {
+          // 存储不可用时，仍可在本页切换。
+        }
+
+        function applyTheme() {
+          const theme = choice ?? (system.matches ? 'dark' : 'light');
+          root.dataset.theme = theme;
+          meta.content = theme === 'dark' ? '#12151c' : '#f6f3eb';
+          document
+            .querySelector('.theme-toggle')
+            ?.setAttribute('aria-pressed', String(theme === 'dark'));
+          window.dispatchEvent(new Event('lip:theme-change'));
+        }
+
+        applyTheme();
+        system.addEventListener('change', () => {
+          if (!choice) applyTheme();
+        });
+        document.addEventListener('DOMContentLoaded', () => {
+          const toggle = document.querySelector('.theme-toggle');
+          toggle.setAttribute(
+            'aria-pressed',
+            String(root.dataset.theme === 'dark'),
+          );
+          toggle.addEventListener('click', () => {
+            choice = root.dataset.theme === 'dark' ? 'light' : 'dark';
+            applyTheme();
+            try {
+              localStorage.setItem(key, choice);
+            } catch {
+              // 保留本页选择。
+            }
+          });
+        });
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     {!isNotFound && (
       <link
@@ -43,30 +89,12 @@ const isNotFound = currentPath === '/404/';
         <a class="wordmark" href="/" aria-label="公开学习，返回主题目录">
           <svg
             class="brand-mark"
-            viewBox="0 0 32 32"
-            fill="none"
+            viewBox="0 0 80 80"
+            fill="currentColor"
             aria-hidden="true"
           >
-            <circle
-              cx="16"
-              cy="16"
-              r="11.5"
-              stroke="currentColor"
-              stroke-width="1.6"
-            />
-            <path
-              d="M16 4.5V27.5M4.5 16H27.5"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-opacity="0.35"
-            />
-            <path
-              d="M9.5 22.5C13 20 14.8 14.8 16 8.5C17.4 14.5 19.6 19 22.8 21.5"
-              stroke="#a84a28"
-              stroke-width="1.8"
-              stroke-linecap="round"
-            />
-            <circle cx="16" cy="16" r="2.2" fill="currentColor" />
+            <path d="M40 1 23 13 14 42 32 55 24 30 40 22 56 30 48 55 66 42 57 13Z" />
+            <path d="M13 48 36 65 36 79 0 70 5 53Zm54 0L44 65v14l36-9-5-17Z" />
           </svg>
           <span class="wordmark-text">公开学习</span>
         </a>
@@ -96,9 +124,15 @@ const isNotFound = currentPath === '/404/';
               <path d="M13.6 13.6L17.2 17.2" />
             </svg>
             <span class="search-trigger-label">搜索</span>
-            <kbd class="search-trigger-kbd" data-platform-shortcut>⌘K</kbd>
+            <kbd class="search-trigger-kbd" data-platform-shortcut>
+              ⌘K
+            </kbd>
           </button>
-          <a href="/" aria-current={isHome ? 'page' : undefined}>
+          <a
+            class="directory-link"
+            href="/"
+            aria-current={isHome ? 'page' : undefined}
+          >
             主题目录
           </a>
           <a
@@ -108,6 +142,44 @@ const isNotFound = currentPath === '/404/';
           >
             原始笔记
           </a>
+          <a href="https://blog.wh1isper.top/">
+            博客
+            <svg
+              viewBox="0 0 24 24"
+              width="0.9em"
+              height="0.9em"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.85"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 19 19 5M7 5h12v12" />
+            </svg>
+          </a>
+          <button class="theme-toggle" type="button" aria-label="深色模式">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.65"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                class="moon"
+                d="M20.9 14.5A9.3 9.3 0 0 1 9.5 3a9.3 9.3 0 1 0 11.4 11.5Z"
+              />
+              <path
+                class="sun"
+                d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.6 1.6m12.8 12.8L20 20M4 20l1.6-1.6M18.4 5.6 20 4"
+              />
+            </svg>
+          </button>
         </nav>
       </div>
     </header>
@@ -116,7 +188,8 @@ const isNotFound = currentPath === '/404/';
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <span class="footer-title">公开学习 · Learn in Public</span>
+        <span class="footer-title">公开学习 · 学习手稿与导图</span>
+        <a href="https://blog.wh1isper.top/">Wh1isper 博客</a>
         <a
           href="https://github.com/Wh1isper/learn-in-public"
           target="_blank"

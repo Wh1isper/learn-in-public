@@ -468,9 +468,9 @@
   }
 
   .spectrum-demo .preset-btn[aria-pressed='true'] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #ffffff;
+    background: var(--accent-deep);
+    border-color: var(--accent-deep);
+    color: var(--paper);
   }
 
   .spectrum-body {
@@ -505,23 +505,23 @@
 
   .radar-svg :global(.grid-ring) {
     fill: none;
-    stroke: #e4ddd0;
+    stroke: var(--line);
     stroke-width: 1;
   }
 
   .radar-svg :global(.grid-ring-outer) {
-    stroke: #cfc6b5;
+    stroke: var(--line-strong);
     stroke-width: 1.2;
   }
 
   .radar-svg :global(.grid-tick) {
     font-family: var(--font-mono);
     font-size: 10px;
-    fill: #8d8679;
+    fill: var(--muted);
   }
 
   .radar-svg :global(.axis-line) {
-    stroke: #e4ddd0;
+    stroke: var(--line);
     stroke-width: 1;
   }
 
@@ -529,26 +529,26 @@
     font-family: var(--font-sans);
     font-size: 12.5px;
     font-weight: 500;
-    fill: #2c2a25;
+    fill: var(--ink-body);
   }
 
   .radar-svg :global(.radar-ref-poly) {
-    fill: rgba(168, 74, 40, 0.08);
-    stroke: #a84a28;
+    fill: color-mix(in srgb, var(--ochre) 8%, transparent);
+    stroke: var(--ochre);
     stroke-width: 1.6;
     stroke-dasharray: 5 4;
   }
 
   .radar-svg :global(.radar-active-poly) {
-    fill: rgba(29, 78, 95, 0.22);
-    stroke: #1d4e5f;
+    fill: color-mix(in srgb, var(--accent) 22%, transparent);
+    stroke: var(--accent);
     stroke-width: 2.2;
     transition: all 0.14s ease-out;
   }
 
   .radar-svg :global(.radar-dot) {
-    fill: #ffffff;
-    stroke: #1d4e5f;
+    fill: var(--card);
+    stroke: var(--accent);
     stroke-width: 2.2;
   }
 
@@ -578,13 +578,13 @@
   }
 
   .legend-active {
-    background: rgba(29, 78, 95, 0.24);
-    border: 2px solid #1d4e5f;
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    border: 2px solid var(--accent);
   }
 
   .legend-ref {
-    background: rgba(168, 74, 40, 0.1);
-    border: 1.5px dashed #a84a28;
+    background: color-mix(in srgb, var(--ochre) 10%, transparent);
+    border: 1.5px dashed var(--ochre);
   }
 
   .mixer-card {
@@ -655,7 +655,7 @@
   .slider-list :global(.slider-val) {
     font-family: var(--font-mono);
     font-size: 12.5px;
-    color: var(--accent);
+    color: var(--accent-deep);
     min-width: 26px;
     text-align: right;
   }

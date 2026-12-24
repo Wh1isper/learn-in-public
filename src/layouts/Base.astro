@@ -15,6 +15,24 @@ const { title, description, currentTopicId, currentTopicTitle } = Astro.props;
 const currentPath = normalizePath(Astro.url.pathname);
 const isHome = currentPath === '/';
 const isNotFound = currentPath === '/404/';
+const canonical = new URL(encodeURI(currentPath), Astro.site).href;
+const pageTitle = isHome ? '公开学习 · 主题目录' : `${title} · 公开学习`;
+const siteName = '公开学习 · Wh1isper';
+const structuredData = {
+  '@context': 'https://schema.org',
+  ...(isHome
+    ? { '@type': 'WebSite', name: siteName }
+    : { '@type': 'Article', headline: title }),
+  url: canonical,
+  description,
+  inLanguage: 'zh-CN',
+  author: {
+    '@type': 'Person',
+    '@id': 'https://blog.wh1isper.top/about/#person',
+    name: 'Wh1isper',
+    url: 'https://blog.wh1isper.top/about/',
+  },
+};
 ---
 
 <!doctype html>
@@ -23,13 +41,24 @@ const isNotFound = currentPath === '/404/';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#f6f3eb" />
+    <meta
+      name="theme-color"
+      content="#f6f3eb"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#12151c"
+      media="(prefers-color-scheme: dark)"
+    />
     <script is:inline>
       (() => {
         const key = 'wh1isper-theme';
         const system = matchMedia('(prefers-color-scheme: dark)');
         const root = document.documentElement;
-        const meta = document.querySelector('meta[name="theme-color"]');
+        const themeColors = document.querySelectorAll(
+          'meta[name="theme-color"]',
+        );
         let choice;
         try {
           const saved = localStorage.getItem(key);
@@ -41,7 +70,9 @@ const isNotFound = currentPath === '/404/';
         function applyTheme() {
           const theme = choice ?? (system.matches ? 'dark' : 'light');
           root.dataset.theme = theme;
-          meta.content = theme === 'dark' ? '#12151c' : '#f6f3eb';
+          for (const meta of themeColors) {
+            meta.content = theme === 'dark' ? '#12151c' : '#f6f3eb';
+          }
           document
             .querySelector('.theme-toggle')
             ?.setAttribute('aria-pressed', String(theme === 'dark'));
@@ -72,12 +103,21 @@ const isNotFound = currentPath === '/404/';
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     {!isNotFound && (
-      <link
-        rel="canonical"
-        href={new URL(encodeURI(currentPath), Astro.site)}
-      />
+      <>
+        <link rel="canonical" href={canonical} />
+        <meta property="og:type" content={isHome ? 'website' : 'article'} />
+        <meta property="og:title" content={pageTitle} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:locale" content="zh_CN" />
+        <meta property="og:site_name" content={siteName} />
+        <script
+          type="application/ld+json"
+          set:html={JSON.stringify(structuredData).replaceAll('<', '\\u003c')}
+        />
+      </>
     )}
-    <title>{isHome ? '公开学习 · 主题目录' : `${title} · 公开学习`}</title>
+    <title>{pageTitle}</title>
   </head>
   <body>
     <a class="skip-link" href="#main">

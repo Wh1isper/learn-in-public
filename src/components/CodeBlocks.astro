@@ -107,6 +107,7 @@
     async function drawDiagrams() {
       const current = ++revision;
       const root = document.documentElement;
+      const darkMode = root.dataset.theme === 'dark';
       const styles = getComputedStyle(root);
       const color = (name: string) =>
         styles.getPropertyValue(`--${name}`).trim();
@@ -117,7 +118,21 @@
         look: 'classic',
         fontFamily: styles.getPropertyValue('--font-sans'),
         themeVariables: {
-          darkMode: root.dataset.theme === 'dark',
+          darkMode,
+          // 基础主题在深色下会把自动派生的雷达图系列色压成黑色。
+          cScale0: color('accent-deep'),
+          cScale1: darkMode ? '#68ccc3' : '#19746e',
+          cScale2: darkMode ? '#c2a1ff' : '#7151a1',
+          cScale3: darkMode ? '#ff8983' : '#b63d44',
+          scaleLabelColor: color('ink'),
+          radar: {
+            axisColor: color('muted'),
+            axisStrokeWidth: 1,
+            graticuleColor: color('line-strong'),
+            graticuleOpacity: 0.08,
+            curveOpacity: 0.12,
+            curveStrokeWidth: 2.5,
+          },
           background: color('card'),
           primaryColor: color('accent-soft'),
           primaryTextColor: color('ink'),
